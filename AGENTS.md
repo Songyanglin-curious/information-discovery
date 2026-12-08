@@ -1,6 +1,6 @@
 # AGENTS.md
 
-项目定位与使用入口见 [README](README.md)，系统组成与修改入口见[架构](docs/architecture.md)。按这次任务选择规则，不执行统一流水线。
+项目定位与使用入口见 [README](README.md)，系统组成与修改入口见[架构](docs/architecture.md)。招聘实时请求按[频率规则](docs/subsystems/信息发现.md#调用约束与恢复)限频。
 
 ## 范围与授权
 

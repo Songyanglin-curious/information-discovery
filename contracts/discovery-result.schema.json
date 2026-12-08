@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DiscoveryResult V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "taskId",
+    "runId",
+    "domain",
+    "mode",
+    "status",
+    "sources",
+    "records",
+    "details",
+    "analysis"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "taskId": {
+      "type": "string"
+    },
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "domain": {
+      "const": "jobs"
+    },
+    "mode": {
+      "enum": [
+        "live",
+        "replay",
+        "reuse"
+      ]
+    },
+    "reusedFrom": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "$ref": "#/$defs/status"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "status",
+          "received",
+          "accepted",
+          "rejected",
+          "duplicates",
+          "locationFilter"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/status"
+          },
+          "received": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "accepted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "filterMismatch": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "filterUnverified": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duplicates": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "locationFilter": {
+            "type": "string"
+          },
+          "upstreamStatus": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "publicPageUrl": {
+            "type": "string"
+          },
+          "scanned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "snapshotUsable": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "url",
+          "title",
+          "city",
+          "rawLocation",
+          "fieldSources"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "rawLocation": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "salary": {
+            "type": "string"
+          },
+          "experience": {
+            "type": "string"
+          },
+          "education": {
+            "type": "string"
+          },
+          "jd": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "string"
+          },
+          "descriptionPreview": {
+            "type": "string"
+          },
+          "fieldSources": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "kind",
+                "field",
+                "observationId"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "search",
+                    "detail"
+                  ]
+                },
+                "field": {
+                  "type": "string"
+                },
+                "observationId": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "details": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "url",
+          "status"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/status"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "required": [
+        "uniqueJobs",
+        "bySource",
+        "salaryAvailable",
+        "companyAvailable",
+        "jdAvailable",
+        "experienceCounts",
+        "educationCounts"
+      ],
+      "properties": {
+        "uniqueJobs": {
+          "type": "integer"
+        },
+        "bySource": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "salaryAvailable": {
+          "type": "integer"
+        },
+        "companyAvailable": {
+          "type": "integer"
+        },
+        "jdAvailable": {
+          "type": "integer"
+        },
+        "experienceCounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "educationCounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "duplicateCandidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["city", "company", "title", "postings"],
+            "properties": {
+              "city": {"type": "string"},
+              "company": {"type": "string"},
+              "title": {"type": "string"},
+              "postings": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "required": ["source", "url"],
+                  "properties": {
+                    "source": {"type": "string"},
+                    "url": {"type": "string", "format": "uri"}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "status": {
+      "enum": [
+        "success",
+        "partial",
+        "failed",
+        "no_match",
+        "unknown"
+      ]
+    }
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "searchArguments": {
+    "keyword": "Java",
+    "city": "上海",
+    "page": 1,
+    "maxPages": 1
+  },
+  "search": {
+    "jobs": [
+      {
+        "source": "zhipin",
+        "title": "Java 开发工程师（演示）",
+        "company": "示例软件有限公司",
+        "salary": "18-25K",
+        "cityName": "上海",
+        "address": "浦东新区",
+        "jobExperience": "3-5年",
+        "jobDegree": "本科",
+        "jobDetail": "https://www.zhipin.com/job_detail/example-job.html"
+      },
+      {
+        "source": "zhipin",
+        "title": "Java 开发工程师（演示）",
+        "company": "示例软件有限公司",
+        "salary": "18-25K",
+        "cityName": "上海",
+        "address": "浦东新区",
+        "jobExperience": "3-5年",
+        "jobDegree": "本科",
+        "jobDetail": "https://www.zhipin.com/job_detail/example-job.html?tracking=duplicate"
+      },
+      {
+        "source": "liepin",
+        "title": "Java 后端工程师（演示）",
+        "salary": "20-28K",
+        "address": "上海-徐汇区",
+        "requireWorkYears": "3-5年",
+        "requireEduLevel": "本科",
+        "jobDetail": "https://www.liepin.com/job/1000000000.shtml"
+      },
+      {
+        "source": "zhaopin",
+        "title": "Java 平台开发（演示）",
+        "company": "示例技术有限公司",
+        "salary": "1.8-2.5万",
+        "workCity": "上海",
+        "cityDistrict": "杨浦区",
+        "workingExp": "3-5年",
+        "education": "本科",
+        "jobDetail": "https://www.zhaopin.com/jobdetail/SAMPLE0001.htm"
+      },
+      {
+        "source": "zhaopin",
+        "title": "Java 平台开发（演示）",
+        "company": "示例技术有限公司",
+        "salary": "1.8-2.5万",
+        "workCity": "苏州",
+        "cityDistrict": "杨浦区",
+        "workingExp": "3-5年",
+        "education": "本科",
+        "jobDetail": "https://www.zhaopin.com/jobdetail/SAMPLE0002.htm"
+      },
+      {
+        "source": "zhaopin",
+        "title": "Java 平台开发（演示）",
+        "company": "示例技术有限公司",
+        "salary": "1.8-2.5万",
+        "workCity": null,
+        "cityDistrict": "杨浦区",
+        "workingExp": "3-5年",
+        "education": "本科",
+        "jobDetail": "https://www.zhaopin.com/jobdetail/SAMPLE0003.htm"
+      }
+    ],
+    "metadata": {
+      "sources": [
+        {
+          "source": "zhipin",
+          "status": "ok",
+          "coverage": "search_api",
+          "count": 2
+        },
+        {
+          "source": "liepin",
+          "status": "ok",
+          "coverage": "search_api",
+          "count": 1
+        },
+        {
+          "source": "zhaopin",
+          "status": "ok",
+          "coverage": "search_api",
+          "count": 3
+        }
+      ]
+    }
+  },
+  "details": {
+    "https://www.liepin.com/job/1000000000.shtml": {
+      "jobDetail": {
+        "title": "Java 后端工程师（演示）",
+        "jobDescription": "演示数据。要求使用 Java 开发服务。公司也在北京招聘。",
+        "companyDescription": "示例金融科技有限公司成立于示例年份。"
+      },
+      "metadata": {
+        "url": "https://www.liepin.com/job/1000000000.shtml"
+      }
+    }
+  }
+}

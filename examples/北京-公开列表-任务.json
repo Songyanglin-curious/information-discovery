@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "taskId": "beijing-public-dev-first",
+  "domain": "jobs",
+  "goal": "验证北京开发相关公开列表、所在地与可追踪职位标识",
+  "request": {
+    "city": "北京",
+    "publicPages": [
+      "https://www.zhipin.com/zhaopin/c5de35e6fd00e40a0HV82tW0/",
+      "https://www.liepin.com/city-bj/zpqhdkfgcs/",
+      "https://www.zhaopin.com/zhaopin/c64da61e7d7c457ea574cb76c83fb7dc/"
+    ],
+    "page": 1,
+    "detailLimit": 0
+  }
+}

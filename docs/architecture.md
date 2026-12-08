@@ -1,12 +1,17 @@
-# 项目架构
+# 信息发现架构
 
-项目目标是构建信息发现系统。仓库处于初始化阶段，业务入口、模块边界和业务验收方式待确定。
+信息发现 V0.1 聚焦招聘岗位，以可追溯的职位、页面样本和观测时序为基础。当前先验证职业与城市覆盖及持续新增发现，再依据招聘覆盖缺口决定扩展来源。三层接口各自拥有自己的输入和输出。
 
-当前可运行的入口是本地研发检查。安装步骤和命令见[项目 README](../README.md#本地检查)。
+| 层 | 当前实现 | 交付物 |
+|---|---|---|
+| 目标与决策层 | Codex | 读懂用户目标，确定关键词、城市、范围和详情需求，提交任务并解读结果。 |
+| 任务编排与处理层 | Codex 加本地执行器 | 根据登记选择能力，管控调用，验证、去重、保存数据并生成报告。 |
+| 能力与获取层 | mcp-jobs 2.0.0 | 从已登录的浏览器获取各平台搜索和详情。 |
 
-## 共享研发工具链
+第一层只依赖[任务与结果契约](subsystems/信息发现.md)。第二层通过[来源登记](source-registry.md)和实测工具 schema 使用第三层。DSH 接手时实现同一输入输出和运行规则，复用 SQLite 与 MCP 适配器或提供行为等价的实现。
 
-- 先读[根 AGENTS](../AGENTS.md)决定修改范围与同步义务。外部约束保留在[dev-inputs](../dev-inputs/README.md)，本次目标和交付在[dev-tasks](../dev-tasks/README.md)，长期取舍和被否决的方案在 [Agent Note](../.agents/notes/README.md)。
-- 写文档时按[文档标准](AGENTS.md)找归属；改动持久化结构时，查[持久化记录](persistence-changes/README.md)区分结构证据与兼容决策。
-- 改代码前查[核心准则](core-guidelines/README.md)，评审特定工件时查[防御性模式](defensive-patterns/README.md)。[Cookbook](cookbook/README.md)保存可复验的操作步骤，[复盘](postmortem/README.md)保存单次事故与防止复发的措施。
-- 运行检查从[工具模块](../scripts/README.md)进入；哪些文件受检查、哪些结果还需人判断，见[文档门禁](subsystems/documentation-gates.md)。这些是本地研发命令，不是项目构建、发布或部署入口。
+[执行模块](../discovery/README.md)提供实际 CLI，[Codex 操作说明](../workbench/Codex操作说明.md)用于 Codex 接单和排错。[验收报告](acceptance-v0.1.md)记录端到端结果。
+
+## 研发工作
+
+[根规则](../AGENTS.md)定义同步义务。[任务](../dev-tasks/README.md)记录交付，[Agent Note](../.agents/notes/README.md)记录取舍，[检查脚本](../scripts/README.md)验证项目治理文件。

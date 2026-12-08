@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "taskId": "shanghai-java-01",
+  "domain": "jobs",
+  "goal": "帮我了解上海 Java 开发岗位的市场情况。以首页样本做初步分析，补一条 JD。",
+  "request": {
+    "keyword": "Java",
+    "city": "上海",
+    "page": 1,
+    "detailLimit": 1
+  }
+}

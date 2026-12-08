@@ -1,0 +1,36 @@
+{
+  "server": "mcp-jobs-v2",
+  "version": "2.0.0",
+  "searchTool": "mcp_search_job",
+  "detailTool": "mcp_job_detail",
+  "sources": [
+    {
+      "id": "zhipin",
+      "name": "BOSS 直聘",
+      "role": "primary",
+      "hosts": [
+        "www.zhipin.com",
+        "m.zhipin.com"
+      ],
+      "cityField": "cityName"
+    },
+    {
+      "id": "liepin",
+      "name": "猎聘",
+      "role": "primary",
+      "hosts": [
+        "www.liepin.com"
+      ],
+      "cityField": "address"
+    },
+    {
+      "id": "zhaopin",
+      "name": "智联招聘",
+      "role": "supplementary",
+      "hosts": [
+        "www.zhaopin.com"
+      ],
+      "cityField": "workCity"
+    }
+  ]
+}
