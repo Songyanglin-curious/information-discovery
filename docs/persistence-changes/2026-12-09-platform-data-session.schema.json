@@ -1,0 +1,1 @@
+{"session_record_shape": {"auth": "str", "birth": "int", "last_auth": "str", "login_target": "str", "pid": "int"}}

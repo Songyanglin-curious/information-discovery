@@ -1,0 +1,104 @@
+{
+  "id": "demo",
+  "version": "1.0.0",
+  "auth": {
+    "origins": ["https://example.test"],
+    "login_url": "https://example.test/sign-in",
+    "verify_url": "https://example.test/account",
+    "signals": {
+      "logged_in": [{"paths": ["/account"], "selectors": ["#account", "#sign-out"]}],
+      "logged_out": [{"paths": ["/sign-in"], "selectors": ["form[name=sign-in]"]}],
+      "challenge": [{"paths": ["/security-check"]}]
+    }
+  },
+  "catalogs": {
+    "cities": {
+      "status": "verified",
+      "http": {
+        "url": "https://example.test/catalog/cities"
+      },
+      "response_path": [
+        "data",
+        "cities"
+      ],
+      "response_fields": {
+        "code": [
+          "cityCode"
+        ],
+        "name": [
+          "cityName"
+        ]
+      }
+    }
+  },
+  "operations": {
+    "jobs.account_feed": {
+      "status": "discovered",
+      "auth": "required",
+      "http": {
+        "url": "https://example.test/api/account/jobs",
+        "session_cookies": ["account_session"]
+      },
+      "response_path": ["jobs"]
+    },
+    "jobs.browser_feed": {
+      "status": "discovered",
+      "auth": "required",
+      "cdp": {
+        "page": "https://example.test/account",
+        "trigger": {"kind": "navigate", "url": "https://example.test/account/jobs"},
+        "response": {"url": "https://example.test/api/account/jobs"}
+      },
+      "response_path": ["jobs"]
+    },
+    "jobs.search": {
+      "status": "verified",
+      "parameters": {
+        "city": {
+          "type": "string",
+          "required": true,
+          "catalog": "cities",
+          "status": "verified"
+        },
+        "page": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1,
+          "status": "verified"
+        }
+      },
+      "cdp": {
+        "page": "https://example.test/search",
+        "trigger": {
+          "kind": "click",
+          "selector": "#search"
+        },
+        "response": {
+          "url": "https://example.test/api/jobs",
+          "method": "POST",
+          "json": {
+            "city": [
+              "query",
+              "cityCode"
+            ],
+            "page": [
+              "page"
+            ]
+          }
+        }
+      },
+      "response_path": [
+        "data",
+        "postings"
+      ],
+      "response_fields": {
+        "id": [
+          "id"
+        ],
+        "title": [
+          "positionName"
+        ]
+      }
+    }
+  }
+}

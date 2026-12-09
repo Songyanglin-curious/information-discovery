@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "platform-data"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = ["websockets>=15,<18"]
+
+[project.optional-dependencies]
+lab = ["playwright>=1.51,<2"]
+
+[project.scripts]
+platform-data = "platform_data.cli:main"
+platform-data-lab = "platform_data.lab:main"
+
+[tool.setuptools.package-data]
+platform_data = ["adapters/*.json", "browser_pages/*.js"]

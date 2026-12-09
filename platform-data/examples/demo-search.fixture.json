@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "platform": "demo",
+  "operation": "jobs.search",
+  "adapter_version": "1.0.0",
+  "transport": "synthetic_fixture",
+  "request": {
+    "endpoint": "https://example.test/api/jobs",
+    "method": "POST",
+    "parameters": {
+      "city": "31",
+      "page": 2
+    }
+  },
+  "http_status": 200,
+  "response_body": "{\"data\":{\"postings\":[{\"id\":\"demo-1\",\"positionName\":\"产品经理\",\"department\":\"产品部\"}]}}",
+  "redaction": null,
+  "response_path": [
+    "data",
+    "postings"
+  ],
+  "response_fields": {
+    "id": [
+      "id"
+    ],
+    "title": [
+      "positionName"
+    ]
+  }
+}

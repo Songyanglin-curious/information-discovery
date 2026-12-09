@@ -1,0 +1,538 @@
+# Platform Data：统一会话与人工登录管理方案
+
+## 1. 目标
+
+在 `platform-data` 中建设统一的 Session Manager，负责所有平台的浏览器会话、登录状态、人工认证和会话生命周期管理。
+
+核心目标：
+
+1. 所有平台共用一套登录管理机制。
+2. 用户可以手动完成扫码、密码、短信验证码及其他官方认证。
+3. 登录成功后自动持久化会话，后续采集直接复用。
+4. 登录浏览器独立运行，不使用用户日常 Chrome Profile。
+5. 浏览器默认后台运行，不抢占用户前台，不妨碍用户正常使用电脑。
+6. 登录失效时暂停对应平台任务，等待用户处理。
+7. 登录成功后能够重新验证并恢复任务。
+8. 公开接口不需要登录时，仍然可以匿名采集。
+
+**核心原则：用户负责认证，Session Manager 负责会话，平台适配器负责认证规则，Fetch 负责使用会话。**
+
+本次属于 platform-data 基础设施扩展，不是招聘业务功能。
+
+## 2. 架构位置
+
+Session Manager 是 platform-data 的公共模块，与 Catalog、Fetch 同属核心基础设施。
+
+```text
+platform-data
+│
+├── catalog/
+│   └── 平台元数据与分类目录
+│
+├── fetch/
+│   └── HTTP / CDP 数据获取
+│
+├── session/
+│   ├── session_manager
+│   ├── browser_manager
+│   ├── session_registry
+│   ├── auth_detector
+│   ├── auth_probe
+│   └── session_lock
+│
+├── adapters/
+│   ├── boss/
+│   │   └── auth.yaml
+│   ├── liepin/
+│   │   └── auth.yaml
+│   └── zhilian/
+│       └── auth.yaml
+│
+├── evidence/
+│
+└── cli/
+```
+
+Playwright Lab 可以使用 Session Manager 提供的浏览器会话，但 Playwright 不进入日常 Fetch 运行链路。
+
+Session Manager 的浏览器控制使用独立 Chrome 进程和 CDP。
+
+## 3. 浏览器管理
+
+### 3.1 独立浏览器实例
+
+使用独立 Chrome 进程，每个平台拥有独立的 User Data Directory。
+
+建议目录：
+
+```text
+%LOCALAPPDATA%/platform-data/
+└── sessions/
+    ├── boss/
+    │   └── default/
+    │       └── chrome-profile/
+    ├── liepin/
+    │   └── default/
+    │       └── chrome-profile/
+    └── zhilian/
+        └── default/
+            └── chrome-profile/
+```
+
+具体要求：
+
+- 不使用用户日常 Chrome Profile。
+- 不复制日常 Chrome 的 Cookie。
+- 每个平台独立保存登录状态。
+- 支持同一平台以后扩展多个账号。
+- 浏览器重启后能够复用原 Profile。
+- Profile 不得放入 Git 仓库。
+- 不得自动删除已保存的登录状态。
+
+### 3.2 后台运行
+
+这是本次最重要的用户体验要求。
+
+默认行为：
+
+- 独立 Chrome 启动时不主动抢占前台。
+- 默认以最小化、不激活前台的方式启动。
+- 用户可以正常使用自己的日常 Chrome 和其他软件。
+- 登录窗口需要人工操作时，用户主动恢复窗口。
+- 登录完成后可以继续放在后台运行。
+
+提供显式的窗口控制：
+
+```powershell
+platform-data session show boss
+platform-data session hide boss
+```
+
+其中：
+
+- `show`：用户主动将登录窗口显示到前台。
+- `hide`：将登录窗口最小化，不关闭会话。
+
+注意：最小化窗口不等于浏览器可以无限制地执行后台页面任务。CDP 操作必须经过实际验证，必要时恢复窗口或使用 HTTP 直连。
+
+不得通过控制用户的鼠标键盘来执行正常采集。
+
+### 3.3 浏览器生命周期
+
+需要支持：
+
+- 启动浏览器。
+- 连接已有浏览器。
+- 检查浏览器进程。
+- 检查 CDP 连接。
+- 关闭自己启动的浏览器。
+- 保留 Profile 后重新启动。
+
+安全要求：
+
+- 只能关闭 Session Manager 自己启动并登记的浏览器进程。
+- 不得通过 `taskkill /IM chrome.exe` 等方式关闭所有 Chrome。
+- 关闭浏览器不删除 Profile。
+- 同一个 Profile 同时只能由一个受管理的 Chrome 实例使用。
+- CDP 只允许本机回环地址访问，不对局域网开放。
+- 浏览器异常退出后能够识别失效会话并安全恢复。
+
+## 4. 会话状态模型
+
+必须明确区分浏览器状态、登录状态和平台访问状态。
+
+建议登录状态：
+
+| 状态 | 含义 |
+|---|---|
+| STOPPED | 浏览器未启动 |
+| STARTING | 浏览器正在启动 |
+| LOGIN_REQUIRED | 尚未登录 |
+| WAITING_FOR_USER | 等待用户手动认证 |
+| VERIFYING | 正在验证登录状态 |
+| READY | 登录状态已验证 |
+| EXPIRED | 登录已失效 |
+| CHALLENGE_REQUIRED | 需要人工处理安全验证 |
+| ERROR | 会话发生异常 |
+
+平台访问状态独立维护：
+
+| 状态 | 含义 |
+|---|---|
+| AVAILABLE | 平台请求正常 |
+| PAUSED | 平台被暂停 |
+| ACCESS_RESTRICTED | 平台拒绝当前访问 |
+| RATE_LIMITED | 触发频率限制 |
+| UNKNOWN | 尚未确认 |
+
+特别注意：
+
+**登录成功不代表平台一定允许采集。**
+
+例如 BOSS：
+
+- 普通 Chrome 已登录。
+- 独立 Chrome 也成功登录。
+- 但岗位请求仍可能返回安全验证。
+
+这时 Session 可以是 READY，但平台访问仍然是 ACCESS_RESTRICTED。
+
+不得因为登录成功就自动解除原有平台暂停状态。
+
+## 5. 认证规则由平台适配器声明
+
+Session Manager 负责通用管理，平台适配器负责平台特有的登录检测。
+
+建议每个平台增加：
+
+```text
+adapters/boss/auth.yaml
+```
+
+至少描述：
+
+- 登录页面地址。
+- 登录状态检测方式。
+- 未登录状态检测方式。
+- 安全验证页面识别规则。
+- 登录成功的验证依据。
+- 认证失效识别规则。
+- 必要的认证前置条件。
+
+验证应尽可能使用轻量、只读的页面或接口探测。
+
+不能仅凭页面出现头像就认定所有数据接口都可用。
+
+也不能把 HTTP 200 直接认定为登录成功。
+
+对于无法确认的情况，返回 UNKNOWN，不要猜测。
+
+## 6. 认证与 Fetch 的关系
+
+不同 Operation 必须能够声明自己的认证要求。
+
+建议：
+
+| 认证策略 | 含义 |
+|---|---|
+| none | 不需要登录 |
+| optional | 可以匿名访问，也可以使用已有会话 |
+| required | 必须使用有效登录会话 |
+
+Fetch 执行时：
+
+### none
+
+直接执行公开接口，不启动浏览器。
+
+### optional
+
+优先使用已经验证的会话；没有会话时按照适配器声明的匿名策略执行。
+
+### required
+
+检查对应平台 Session。
+
+如果没有有效会话：
+
+1. 返回 AUTH_REQUIRED。
+2. 暂停当前平台相关任务。
+3. 返回需要执行的登录命令。
+4. 保留已经完成的部分结果。
+5. 允许登录后续跑。
+
+不能因为某个平台需要登录，就阻止其他平台继续采集。
+
+### HTTP 与 CDP 的认证共享
+
+如果 HTTP 接口需要使用浏览器登录态：
+
+- 可以从受管理的浏览器会话中获取必要的 Cookie 或认证上下文。
+- 敏感数据只允许在内存中短暂使用。
+- 不得把 Cookie、Token 写入普通日志或证据文件。
+- 不得无必要地复制一份长期保存的认证数据。
+
+如果接口依赖浏览器运行环境或动态会话状态，则使用 CDP 执行。
+
+具体由 Operation 决定，不能强制所有平台统一走一种传输方式。
+
+## 7. 人工登录工作流
+
+完整流程：
+
+```text
+Fetch 请求
+    │
+    ▼
+检查 Operation 认证要求
+    │
+    ├── 不需要登录
+    │       └── 直接执行
+    │
+    └── 需要登录
+            │
+            ▼
+       检查 Session
+            │
+       ┌────┴────┐
+       │         │
+      有效       失效
+       │         │
+       ▼         ▼
+     执行      AUTH_REQUIRED
+                  │
+                  ▼
+             请求人工登录
+                  │
+                  ▼
+             启动独立 Chrome
+                  │
+                  ▼
+             用户手动操作
+                  │
+                  ▼
+              登录完成
+                  │
+                  ▼
+              验证会话
+                  │
+             ┌────┴────┐
+             │         │
+            成功       失败
+             │         │
+             ▼         ▼
+          READY      保持暂停
+             │
+             ▼
+          恢复任务
+```
+
+人工登录可以包括：
+
+- 扫码。
+- 输入账号密码。
+- 输入短信验证码。
+- 官方安全验证。
+- 其他平台要求的正常认证步骤。
+
+AI 不需要知道用户密码，也不需要获取验证码。
+
+遇到安全验证时，不得尝试绕过验证。
+
+## 8. CLI 命令
+
+统一使用 `session` 命令组。
+
+### 查询
+
+```powershell
+platform-data session list
+
+platform-data session status boss
+
+platform-data session status liepin
+```
+
+### 登录
+
+```powershell
+platform-data session login boss
+
+platform-data session login liepin
+```
+
+功能：
+
+- 启动独立浏览器。
+- 打开平台登录页面。
+- 后台运行，不主动抢占前台。
+- 返回当前会话状态和人工操作提示。
+
+### 显示与隐藏
+
+```powershell
+platform-data session show boss
+
+platform-data session hide boss
+```
+
+### 验证
+
+```powershell
+platform-data session verify boss
+```
+
+检查登录状态和适配器定义的验证条件。
+
+### 关闭
+
+```powershell
+platform-data session close boss
+```
+
+关闭受管理的浏览器进程，但保留 Profile 和登录状态。
+
+### 恢复
+
+```powershell
+platform-data session open boss
+```
+
+重新启动已有 Profile 并连接 CDP。
+
+### 重置
+
+可以提供：
+
+```powershell
+platform-data session reset boss
+```
+
+但这是破坏性操作，必须要求明确确认。默认不得清除用户登录状态。
+
+所有命令都需要支持 JSON 输出。
+
+stdout 返回机器可读结果，stderr 输出诊断信息。
+
+## 9. 任务暂停与恢复
+
+需要支持任务级别的认证暂停。
+
+例如：
+
+一个批次包含 BOSS、猎聘、智联三个平台。
+
+BOSS 登录失效：
+
+- BOSS 对应任务暂停。
+- 猎聘继续执行。
+- 智联继续执行。
+- 已完成的数据和证据保留。
+- BOSS 任务保留恢复位置。
+
+用户完成登录后：
+
+1. Session Manager 验证登录。
+2. CLI 检查平台访问状态。
+3. 确认目标 Operation 可以正常使用。
+4. 通过任务恢复机制继续执行。
+
+注意：不能因为 Session READY 就无条件恢复平台任务。如果原先触发的是安全验证或访问限制，必须先经过一次受控验证。
+
+## 10. 安全要求
+
+1. 不读取用户日常浏览器 Profile。
+2. 不要求用户向 AI 提供密码或验证码。
+3. 不记录明文 Cookie、Token、密码。
+4. 不把 Profile 提交到 Git。
+5. 优先使用 Chrome 自身的会话持久化和 Windows 用户级保护。
+6. 认证材料不得出现在 Evidence JSON 中。
+7. CDP 不允许暴露到公网或局域网。
+8. 不得自动清除登录状态。
+9. 不得强制关闭用户其他浏览器。
+10. 不得使用自动化手段绕过验证码或安全验证。
+
+## 11. 测试与验收
+
+必须完成以下测试。
+
+### A. 浏览器隔离
+
+- [ ] 启动 BOSS Session 不影响日常 Chrome。
+- [ ] 两个浏览器使用不同 Profile。
+- [ ] CLI 能识别自己启动的浏览器。
+- [ ] 关闭 BOSS Session 不会关闭日常 Chrome。
+- [ ] 同一个 Profile 不会被重复启动。
+
+### B. 前台控制
+
+- [ ] 默认启动不主动抢占前台。
+- [ ] 用户可以正常使用其他软件。
+- [ ] `session show` 能主动显示登录窗口。
+- [ ] `session hide` 能最小化窗口。
+- [ ] 后台 CDP 请求经过真实验证。
+
+### C. 登录生命周期
+
+- [ ] 未登录时识别 LOGIN_REQUIRED。
+- [ ] 人工登录后识别 READY。
+- [ ] 浏览器关闭后重新打开仍保留登录态。
+- [ ] 登录过期时识别 EXPIRED。
+- [ ] 安全验证时识别 CHALLENGE_REQUIRED。
+- [ ] 无法确认时返回 UNKNOWN。
+
+### D. Fetch 集成
+
+- [ ] 不需要登录的公开接口仍能正常工作。
+- [ ] 需要登录的接口可以使用 Session。
+- [ ] HTTP 可以在允许的情况下使用受管理会话的认证上下文。
+- [ ] CDP 可以连接相同 Session 的浏览器。
+- [ ] 登录失效时返回 AUTH_REQUIRED。
+- [ ] 登录恢复后能够续跑。
+- [ ] 一个平台失败不影响其他平台。
+
+### E. BOSS 实际验收
+
+使用独立 BOSS Profile：
+
+1. 启动独立登录浏览器。
+2. 用户手动登录 BOSS。
+3. 验证登录状态。
+4. 使用同一个 Session 连接 CDP。
+5. 打开之前验证过的北京前端职位页。
+6. 尝试获取一页岗位列表。
+7. 保存请求与响应证据。
+8. 核对岗位数量、职位 ID 和原始响应。
+
+如果仍然返回安全验证或访问限制，立即停止，保留证据，不尝试绕过。
+
+不能把普通页面显示已登录当作岗位采集成功。
+
+## 12. 实施要求
+
+开始前先检查当前 platform-data 的实际代码：
+
+- 当前 Chrome/CDP 实现。
+- 现有浏览器进程管理。
+- 现有请求认证机制。
+- 适配器结构。
+- 现有平台暂停状态。
+- 当前 CLI 命令。
+- 测试与存储实现。
+
+优先复用现有代码，不要重复建设浏览器管理、CDP 连接和证据存储。
+
+按以下顺序实施：
+
+1. 定义 Session 数据模型和状态机。
+2. 实现独立浏览器及 Profile 管理。
+3. 实现 Session Registry 和生命周期管理。
+4. 实现适配器认证声明和状态探测。
+5. 集成 HTTP/CDP Fetch。
+6. 实现 CLI 命令。
+7. 实现任务暂停和恢复。
+8. 完成测试及 BOSS 单页实际验收。
+
+使用当前项目的技术栈和依赖，不要为了这个模块重新引入一套浏览器自动化框架。
+
+本次不修改 information-discovery 业务代码，不改变默认采集链路，不删除旧数据和证据。
+
+## 13. 交付物
+
+1. Session Manager 实现。
+2. 浏览器生命周期管理实现。
+3. 平台认证配置样例。
+4. CLI 命令与 JSON 契约。
+5. 自动化测试。
+6. BOSS 人工登录及单页采集验收记录。
+7. 使用说明。
+
+最终报告明确区分：
+
+- 已实现。
+- 自动化测试通过。
+- 真实平台验证通过。
+- 尚未验证。
+- 当前平台访问限制。
+
+**最终目标：用户只需要在需要时手动登录一次，platform-data 就能安全、持久地管理和复用该平台的会话。登录不再是每次采集都要重新解决的问题，也不能以牺牲用户对电脑的控制权为代价。**

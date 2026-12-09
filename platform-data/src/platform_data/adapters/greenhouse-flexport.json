@@ -1,0 +1,139 @@
+{
+  "id": "greenhouse-flexport",
+  "version": "1.0.0",
+  "access": {
+    "minimum_interval": 60
+  },
+  "catalogs": {
+    "offices": {
+      "status": "verified",
+      "http": {
+        "url": "https://boards-api.greenhouse.io/v1/boards/flexport/offices"
+      },
+      "response_path": [
+        "offices"
+      ],
+      "response_fields": {
+        "code": [
+          "id"
+        ],
+        "name": [
+          "name"
+        ],
+        "parent": [
+          "parent_id"
+        ]
+      },
+      "verification": {
+        "evidence_id": "3d30a3c8192d4a1597325363827e264c",
+        "observed_at": "2026-12-08T12:44:15.377804+00:00"
+      }
+    },
+    "departments": {
+      "status": "verified",
+      "http": {
+        "url": "https://boards-api.greenhouse.io/v1/boards/flexport/departments"
+      },
+      "response_path": [
+        "departments"
+      ],
+      "response_fields": {
+        "code": [
+          "id"
+        ],
+        "name": [
+          "name"
+        ],
+        "parent": [
+          "parent_id"
+        ]
+      },
+      "verification": {
+        "evidence_id": "0b2caf1a31824b9fa48a863a31243f62",
+        "observed_at": "2026-12-08T12:45:16.975815+00:00"
+      }
+    },
+    "cities": {
+      "status": "unsupported",
+      "scope": "此招聘板接口提供办公室目录"
+    }
+  },
+  "operations": {
+    "jobs.list": {
+      "status": "verified",
+      "http": {
+        "url": "https://boards-api.greenhouse.io/v1/boards/flexport/jobs?content=true"
+      },
+      "response_path": [
+        "jobs"
+      ],
+      "verification": {
+        "evidence_id": "dd5ec9876d2d4252b0c15559f856acf6",
+        "observed_at": "2026-12-08T12:42:13.077919+00:00"
+      }
+    },
+    "jobs.detail": {
+      "status": "verified",
+      "parameters": {
+        "id": {
+          "type": "integer",
+          "status": "verified",
+          "required": true,
+          "minimum": 1,
+          "verification": {
+            "evidence_id": "493a1665ad6442d182e3543a28d043fa",
+            "response_equals_parameter": ["id"]
+          }
+        }
+      },
+      "http": {
+        "url": "https://boards-api.greenhouse.io/v1/boards/flexport/jobs/{id}",
+        "path_params": [
+          "id"
+        ]
+      },
+      "verification": {
+        "evidence_id": "493a1665ad6442d182e3543a28d043fa",
+        "observed_at": "2026-12-08T12:43:14.602129+00:00"
+      }
+    },
+    "offices.jobs": {
+      "status": "verified",
+      "verification": {
+        "evidence_id": "cbd4f42d85114f2fb2fb7321581ef83e"
+      },
+      "parameters": {
+        "office": {
+          "type": "integer",
+          "catalog": "offices",
+          "required": true,
+          "status": "verified",
+          "verification": {
+            "evidence_id": "cbd4f42d85114f2fb2fb7321581ef83e",
+            "response_equals_parameter": ["id"]
+          }
+        }
+      },
+      "http": {
+        "url": "https://boards-api.greenhouse.io/v1/boards/flexport/offices/{office}",
+        "path_params": ["office"]
+      }
+    },
+    "job_board.get": {
+      "status": "verified",
+      "scope": "当前雇主的招聘板名称和内容",
+      "http": {
+        "url": "https://boards-api.greenhouse.io/v1/boards/flexport"
+      },
+      "verification": {
+        "evidence_id": "d53e4d01b7a64b758922ad520bd99e36"
+      }
+    },
+    "companies.search": {
+      "status": "unsupported",
+      "scope": "此招聘板接口以一个雇主为范围"
+    }
+  },
+  "name": "Flexport（Greenhouse 公开招聘板）",
+  "documentation": "https://docs.greenhouse.io/job-board.html"
+}

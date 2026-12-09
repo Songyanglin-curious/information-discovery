@@ -1,0 +1,70 @@
+{
+  "id": "boss",
+  "name": "BOSS 直聘",
+  "version": "0.1.0",
+  "auth": {
+    "login_url": "https://www.zhipin.com/web/user/",
+    "verify_url": "https://www.zhipin.com/",
+    "origins": ["https://www.zhipin.com", "https://zhipin.com"],
+    "signals": {
+      "logged_in": [{"paths": ["/", "/tianjin/", "/web/geek/jobs"], "selectors": ["#header .link-logout, header .link-logout, .header .link-logout, .user-nav .link-logout", "a[href^='/web/geek/resume'], a[href^='https://www.zhipin.com/web/geek/resume']"]}],
+      "challenge": [{"paths": ["/web/common/security/verify", "/web/common/security/verify/", "/web/passport/zp/security.html"]}],
+      "logged_out": [{"paths": ["/web/user", "/web/user/"], "selectors": ["input[type=tel]"]}]
+    }
+  },
+  "access": {
+    "paused": true,
+    "reason": "项目记录为 access_restricted"
+  },
+  "browser_search": {
+    "status": "verified",
+    "verified_pages": 1,
+    "evidence_id": "429a907c699c449d8891d297541db1f0"
+  },
+  "catalogs": {
+    "cities": {
+      "status": "unknown"
+    },
+    "job_categories": {
+      "status": "unknown"
+    },
+    "industries": {
+      "status": "unknown"
+    },
+    "experience": {
+      "status": "unknown"
+    },
+    "education": {
+      "status": "unknown"
+    },
+    "salary": {
+      "status": "unknown"
+    },
+    "sort_options": {
+      "status": "unknown"
+    },
+    "employment_types": {
+      "status": "unknown"
+    }
+  },
+  "operations": {
+    "jobs.search": {
+      "status": "unknown",
+      "parameters": {
+        "city": {
+          "type": "string",
+          "catalog": "cities",
+          "status": "unknown"
+        },
+        "category": {
+          "type": "string",
+          "catalog": "job_categories",
+          "status": "unknown"
+        }
+      }
+    },
+    "jobs.detail": {
+      "status": "unknown"
+    }
+  }
+}

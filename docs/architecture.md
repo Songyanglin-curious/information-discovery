@@ -12,6 +12,8 @@
 
 [执行模块](../discovery/README.md)提供实际 CLI，[Codex 操作说明](../workbench/Codex操作说明.md)用于 Codex 接单和排错。[验收报告](acceptance-v0.1.md)记录端到端结果。
 
+[平台数据 CLI](../platform-data/README.md)独立安装和验证，提供平台目录、HTTP/CDP 执行和证据回放。CLI 在 Windows 上管理按平台和账号隔离的 Chrome 会话。BOSS 页面读取、搜索和测绘使用登记的专用 Chrome。Flexport 公开招聘板已经通过实时验收，招聘执行器通过 CLI 接入的设计留待下一批。
+
 ## 研发工作
 
 [根规则](../AGENTS.md)定义同步义务。[任务](../dev-tasks/README.md)记录交付，[Agent Note](../.agents/notes/README.md)记录取舍，[检查脚本](../scripts/README.md)验证项目治理文件。
