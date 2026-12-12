@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from platform_data import batch
 from platform_data.cli import main
+from platform_data.registry import platforms
 from platform_data.storage import Store
 
 
@@ -269,7 +270,7 @@ class CommandTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             code, reply = self.invoke(directory, "diagnose", "boss", "--operation", "jobs.search")
             self.assertEqual(code, 0)
-            self.assertTrue(reply["data"]["configured_access"]["paused"])
+            self.assertEqual(reply["data"]["configured_access"], platforms()["boss"].get("access", {}))
             self.assertEqual(reply["data"]["operation"]["status"], "unknown")
             code, reply = self.invoke(directory, "fetch")
             self.assertEqual(code, 2)

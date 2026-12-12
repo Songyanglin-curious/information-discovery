@@ -51,6 +51,52 @@ platform-data session status boss
 
 适配器声明同源 `verify_url` 后，`session open` 会打开该验证页。已有 Profile 上一次验证为 `READY` 时，受管采集可以后台重开 Chrome，并在执行前重新核验会话。
 
+### 验证离线执行契约
+
+[应用层执行服务](src/platform_data/execution.py)独立于 CLI。契约修订暂为 `0.1`，不承诺兼容性。测试端用 [RecruitmentFixture](src/platform_data/fixture_execution.py) 绑定本地模拟招聘板；`describe()` 可先查参数与无目录能力，`execute(request)` 返回执行 ID，`inspect(execution_id)` 只需同一状态目录，不需再次提供夹具。职位字段和标题条件由夹具绑定解释，不是核心记录字段。可在仓库根用已有 Python 3.13 运行测试（不需要 Chrome）：
+
+```powershell
+$env:PYTHONPATH = (Join-Path $PWD 'platform-data/src')
+python -B -X utf8 -m unittest discover -s platform-data/tests -p test_execution.py -v
+```
+
+`completed` 意味着整个夹具窗口和摘要已提交；样本处置另分空、全拒收、部分接受和全接受。严格请求不允许用更宽样本时，返回 `not_executed`，不读夹具。读入或解析失败返回 `failed`，未知观测数不写成零。非法请求会在登记前报错。
+
+执行 ID 与现有证据索引 ID 相同。如果进程在读完夹具后、提交摘要前退出，可通过 `Store.list(source)` 找到该执行，再用 `inspect` 查询 `incomplete` 并用 `Store.show(execution_id)` 读取同一工件中已经写入的证据。完整状态和证据在同一文件中原子发布；模拟输出标为 `provider_raw`、出处为 `synthetic`，不是源站原始证据。此路径检测进程中断，不自动续跑，不承诺断电或文件外部损坏的恢复。
+
+### 通过应用层读取 Flexport 招聘板
+
+把 [FlexportHTTP](src/platform_data/flexport_execution.py) 交给 [ExecutionService](src/platform_data/execution.py)，对来源 `greenhouse-flexport` 调用 `execute(request)`；请求使用版本 `0.1`，并指定 `request_id`、`source`、`capability` 和按需的 `parameters`。`describe(capability)` 只读能力声明；`inspect(execution_id)` 仅打开同一状态目录，不重新发请求。
+
+| 能力 | 参数和采样范围 |
+|---|---|
+| `jobs.list` | 无目录依赖，读招聘板一次返回的完整列表窗口；不做远端搜索或分页。 |
+| `offices`、`departments` | 匿名获取并校验完整目录窗口。获取成功后可用 `FlexportHTTP.get_catalog(store, name)` 读取本地快照及证据 ID，不触发请求。 |
+| `offices.jobs` | `office` 接受已缓存办公室目录中的唯一名称、路径或编码。返回的是该办公室关联岗位，不按工作地筛选。 |
+| `jobs.detail` | `id` 为来源内的正整数职位 ID；响应 ID 不符时保留拒收观测。 |
+
+列表的可选 `title_contains` 是本地标题包含硬条件，不会发给 Greenhouse；调用方未显式给出 `allow_scope_widening: true` 时，执行返回 `not_executed`。办公室名称转编码保持同一语义，同时记录所用快照。真实调用沿用同一状态目录的 60 秒最小间隔、租约、暂停和 429 冷却；每项能力只发一个 GET，不自动重试。
+
+应用层把业务字段转换前的来源响应记为 `origin_raw`，规范观测记为 `normalized`；脱敏、非 JSON 省略和传输失败通过采集工件追溯。执行显示 `incomplete` 时可以查询已登记的原始响应，但不自动补执行或续行。
+
+### 通过应用层调用 boss-agent-cli
+
+[BOSS 绑定](src/platform_data/boss_cli_execution.py)把已安装的 boss-agent-cli 作为外部 Provider，经同一个 `execute(request)` 和 `inspect(execution_id)` 调用。工具版本固定为 `4.0.0`，启动前用 `--version` 核对；不安装、不升级，也不读工具内部数据。
+
+| 能力 | 参数与语义 |
+|---|---|
+| `jobs.search` | 关键词、城市、薪资、经验、学历、行业、规模、阶段、职位类型和页码。工具按薪资区间重叠筛选；严格下限用 `salary_min_k` 在本地复核，且必须同时给 `allow_approximate_salary`。 |
+| `jobs.detail` | 以 `security_id` 取详情，可带 `lid`、`job_id`。参数以连字符开头时放在 `--` 之后，工具不会把它解析成选项。 |
+| `cities` | 保存工具内置的 44 个城市名称；没有编码和层级，不代表全国覆盖。 |
+| `industries` | 从 `boss schema` 的 `--industry` 选项取候选值，是工具内置映射，不是平台官方完整目录。 |
+| `tool.status` | 只读本地登录态，不请求平台。 |
+
+七键信封按真实结构解析：`ok`、`schema_version`、`command`、`data`、`pagination`、`error`、`hints`。完整 stdout 保存为 `provider_raw`，规范观测为 `normalized` 并指回原响应路径；stderr 作为独立诊断保存并脱敏凭据取值。退出码非零、`ok` 为假、正文非法 JSON、空输出和超时分别对应 `failed`、`parse_failed`、`empty_output`、`timeout`，都不冒充确认空样本。
+
+`pagination.has_more` 为 `false` 才算窗口完整；工具报告未知时标为不完整。`title_contains` 是本地硬条件，不发送给工具。命令参数、数据目录、CDP 地址和浏览器来源记录在证据里，CDP 地址只记是否配置。
+
+BOSS 来源当前配置为暂停（`access.paused`）。绑定在启动前检查该状态并返回 `not_executed`/`access_restricted`，不自动清除暂停，也不降级到其他采集通道。
+
 ### 读取已打开的 BOSS 岗位页
 
 使用 `session login boss` 打开专用 Chrome，在该窗口登录并手动打开职位结果页。
@@ -75,6 +121,45 @@ platform-data page search boss --query 机械设计工程师 --city 101010100 --
 命令在专用 Profile 的临时窗口导航一次。遇到登录、验证或跳出指定搜索范围时，CLI 关闭调试连接并通过标准错误提示。请在原标签页完成官方验证，恢复指定关键词和城市，再在运行命令的终端按回车。CLI 会重新核验专用进程和原标签页。若标签页仍在验证或搜索范围不符，CLI 会断开并再次等待。按 `Ctrl+C` 可取消，交接过的窗口会保留。HTTP 401、403 和 429 按访问策略终止当前采集。
 
 恢复后优先读取重新连接后观察到的匹配列表响应，输出 `source: browser_response`。如果响应已经在断开期间结束，可读取已渲染的首屏，输出 `source: browser_page`，其薪资和字段遵循页面读取契约。需要续页时仍经过请求间隔和页码核验。近期同关键词和同城市的网络响应优先从 SQLite 证据索引复用，`--refresh` 发起新观测并检查平台暂停、冷却和限频。`--pages 2` 会在连接浏览器前报告现有能力上限。
+
+## 公开接口
+
+[api 模块](src/platform_data/api.py)是给其他程序用的入口，不需要了解 HTTP、CDP 或外部 CLI 的细节。
+
+```python
+from contextlib import closing
+from platform_data import api
+
+store = api.open_store("运行目录/state")
+with closing(store.db):
+    api.sources()                                  # 来源、Provider 类型与声明
+    api.describe("greenhouse-flexport", "jobs.list")
+    api.access(store, "greenhouse-flexport")       # 静态暂停、运行态暂停、冷却、占用
+    api.session(store, "boss")                     # 统一会话状态
+    result = api.execute(store, {                  # 目标请求
+        "version": "0.1", "request_id": "r1",
+        "source": "greenhouse-flexport", "capability": "jobs.list", "parameters": {},
+    })
+    api.inspect(store, result["execution_id"])     # 任何进程都能复核
+```
+
+`os.environ` 与配置文件不参与选源：来源、参数和预算都在请求与调用参数里。状态目录由调用方决定，两个目录之间不共享证据、访问记录或会话。
+
+## 执行治理
+
+[治理模块](src/platform_data/governance.py)把会话、访问控制、限频预约和预算收成一套决策，执行服务在调用 Provider 之前按 **会话 → 访问控制 → 预算 → 调用槽** 的顺序检查。任何一个不满足都不启动外部进程、不发 HTTP 请求，并登记一条 `not_executed` 执行和原因码。
+
+| 能力 | 契约 |
+|---|---|
+| 会话 | 状态取 `NOT_REQUIRED`、`READY`、`AUTH_REQUIRED`、`EXPIRED`、`UNAVAILABLE`、`UNKNOWN`；动作取 `status`、`login`、`show`、`hide`、`close`、`verify`，Provider 只声明自己支持的动作，未声明时明确拒绝。匿名来源返回 `NOT_REQUIRED`，不建虚假会话。 |
+| 访问控制 | 静态配置暂停与运行态暂停分开报告，429 冷却与调用占用各自独立。`pause_source` 记录原因和类型，`resume_source` 解除运行态暂停；`security` 类暂停必须显式授权才能解除，不会自动清除。每次暂停和解除都写成 `access-control:*` 证据。 |
+| 限频 | 调用槽由执行服务统一预约，Provider 不再各自占用；同一 `rate_group` 共享间隔、冷却和占用，不同组互不影响。原因码为 `rate_limit`、`cooldown`、`busy`、`paused_runtime`。 |
+| 预算 | `Budget(max_requests, max_seconds, max_pages)`，只对声明分页的能力检查页数。已发出并被记录的请求计入消耗（含失败），被阻断的调用不计。用量写入执行摘要，批次跨进程按快照续计。 |
+| 批次 | [批次模块](src/platform_data/batch_execution.py)把一个来源的多条 `Request` 组织成批次，登记为证据工件，逐项保存 `execution_id`；支持创建、查询、执行、暂停和恢复。同一批次用文件锁互斥，中断后已完成项不重跑，部分成功单独标记。 |
+
+治理不接管认证实现：BOSS 的专用 Chrome、扫码与凭据仍由工具自己管理，platform-data 只查询状态；HTTP 公开来源保持匿名。
+
+**预算的时间语义**：`max_seconds` 是**单次运行**的时间上限，按 `monotonic` 计时，跨进程恢复会重新计时；执行结果以 `time_budget_scope: "per_run"` 标注。请求数与页数按批次快照累计，跨进程不会重新获得名额。
 
 ## 行为契约
 

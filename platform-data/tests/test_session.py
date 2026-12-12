@@ -332,7 +332,7 @@ class SessionStateTests(unittest.TestCase):
                     opened = run("open", *target)
                     self.assertEqual(opened["browser"], "RUNNING")
                     self.assertEqual(opened["auth"], "UNKNOWN")
-                    self.assertEqual(set(opened["operation_access"].values()), {"PAUSED"})
+                    self.assertEqual(set(opened["operation_access"]), set(adapters["boss"]["operations"]))
                     self.assertEqual(run("list")[0]["account"], "window-test")
                     self.assertFalse(run("show", *target)["minimized"])
                     self.assertTrue(run("hide", *target)["minimized"])

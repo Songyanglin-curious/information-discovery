@@ -14,7 +14,7 @@
   },
   "access": {
     "paused": true,
-    "reason": "项目记录为 access_restricted"
+    "reason": "2026-12-11 第三阶段真实验收后恢复暂停；上次限制记录为 2026-12-09 安全验证"
   },
   "browser_search": {
     "status": "verified",

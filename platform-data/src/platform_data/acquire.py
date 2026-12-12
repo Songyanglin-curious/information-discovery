@@ -1,14 +1,16 @@
 import json
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from functools import partial
+from http.client import HTTPException
 from time import time
 from urllib.error import URLError
 from urllib.parse import parse_qsl, urlsplit
 
 from . import cdp, http
 from .catalog import tree as catalog_tree
-from .contracts import AcquisitionError, AuthRequired, Capability, ChallengeRequired, ContractError, rate_scope, resolve_params
+from .contracts import AccessError, AcquisitionError, AuthRequired, Capability, ChallengeRequired, ContractError, rate_scope, resolve_params
 from .redaction import endpoint_for_storage, response_for_storage, sanitize
 from .session.acquisition import request_cdp, request_http
 from .session.registry import SessionRegistry
@@ -66,22 +68,33 @@ def optional_request(authenticated, anonymous):
         return (*anonymous(), False)
 
 
+def resolve_parameters(store, adapter, definition, provided, *, verification_trial=False):
+    """使用一致的目录快照解析参数，并返回本次采用的证据 ID。"""
+    snapshots = {}
+    for name, parameter in definition.get("parameters", {}).items():
+        catalog_name = parameter.get("catalog")
+        if catalog_name and (name in provided or "default" in parameter) and catalog_name not in snapshots:
+            snapshots[catalog_name] = store.catalog_snapshot(adapter["id"], catalog_name)
+    entries = {key: snapshot["entries"] for key, snapshot in snapshots.items() if snapshot is not None}
+    params = resolve_params(definition, provided, entries, allow_discovered=verification_trial)
+    references = {key: snapshot["evidence_id"] for key, snapshot in snapshots.items() if snapshot is not None}
+    return params, references
+
+
 def execute(store, adapter, name, definition, provided, *, catalog=False, cdp_endpoint=None,
-            batch_item=None, verification_trial=False, session_root=None, account="default"):
+            batch_item=None, verification_trial=False, session_root=None, account="default",
+            prepared=None, execution_id=None, reserved=False):
+    """执行既有采集契约；统一执行传入 ID 时，在转换前保存可追溯响应。"""
     if adapter.get("access", {}).get("paused"):
-        raise ContractError("平台已暂停")
+        error_type = AccessError if execution_id is not None else ContractError
+        raise error_type("平台已暂停")
     allowed = {Capability.VERIFIED, Capability.DISCOVERED} if verification_trial else {Capability.VERIFIED}
     if definition.get("status") not in allowed:
         raise ContractError("操作尚未验证可用")
     platform = adapter["id"]
-    snapshots = {}
-    for name_of_parameter, parameter in definition.get("parameters", {}).items():
-        catalog_name = parameter.get("catalog")
-        if catalog_name and (name_of_parameter in provided or "default" in parameter):
-            if catalog_name not in snapshots:
-                snapshots[catalog_name] = store.catalog_snapshot(platform, catalog_name)
-    entries = {key: snapshot["entries"] for key, snapshot in snapshots.items() if snapshot is not None}
-    params = resolve_params(definition, provided, entries, allow_discovered=verification_trial)
+    params, catalog_evidence = prepared if prepared is not None else resolve_parameters(
+        store, adapter, definition, provided, verification_trial=verification_trial,
+    )
     auth = definition.get("auth", "none")
     if auth not in {"none", "optional", "required"}:
         raise ContractError("操作的认证模式无效")
@@ -129,9 +142,9 @@ def execute(store, adapter, name, definition, provided, *, catalog=False, cdp_en
         "response_path": path,
         "response_fields": fields,
     }
-    evidence["request"]["catalog_evidence"] = {
-        key: snapshot["evidence_id"] for key, snapshot in snapshots.items() if snapshot is not None
-    }
+    evidence["request"]["catalog_evidence"] = catalog_evidence
+    if execution_id is not None:
+        evidence["execution_id"] = execution_id
     if verification_trial:
         evidence["verification_trial"] = True
     if batch_item is not None:
@@ -146,10 +159,16 @@ def execute(store, adapter, name, definition, provided, *, catalog=False, cdp_en
     interval = adapter.get("access", {}).get("minimum_interval", 60)
     scope = rate_scope(adapter)
     cooldown_until = None
-    with store.reserve(scope, interval):
+    # 统一执行服务已预约调用槽时，这里不能重复占用。
+    slot = nullcontext() if reserved else store.reserve(scope, interval)
+    with slot:
         try:
+            if execution_id is not None:
+                evidence["request"]["started_at"] = datetime.now(timezone.utc).isoformat()
             response = request()
             status, body = response[:2]
+            if execution_id is not None:
+                evidence["observed_at"] = datetime.now(timezone.utc).isoformat()
             if transport == "cdp" and len(response) > 3:
                 evidence["request"]["observed"] = response[3]
         except ChallengeRequired as error:
@@ -161,7 +180,7 @@ def execute(store, adapter, name, definition, provided, *, catalog=False, cdp_en
             raise AcquisitionError(str(error), code="restricted", evidence_id=identifier) from error
         except AuthRequired:
             raise
-        except (OSError, ContractError) as error:
+        except (OSError, HTTPException, ContractError) as error:
             cause = error.reason if isinstance(error, URLError) else error
             code = "timeout" if isinstance(cause, TimeoutError) else "transport_failed"
             evidence.update(http_status=None, response_body=None, redaction=None, failure_code=code)
@@ -190,6 +209,8 @@ def execute(store, adapter, name, definition, provided, *, catalog=False, cdp_en
     if not 200 <= status < 300:
         identifier = store.save(evidence, batch_item=batch_item, failure="http_failed")
         raise AcquisitionError(f"接口返回 HTTP {status}", code="http_failed", evidence_id=identifier)
+    # 统一执行即使在解析中退出，也能通过执行 ID 找到已登记的来源响应。
+    identifier = store.save(evidence) if execution_id is not None else None
     try:
         if saved_body is None:
             raise ContractError("响应不是 JSON")
@@ -198,7 +219,11 @@ def execute(store, adapter, name, definition, provided, *, catalog=False, cdp_en
             catalog_tree(data)
     except ContractError as error:
         evidence["failure_code"] = "parse_failed"
-        identifier = store.save(evidence, batch_item=batch_item, failure="parse_failed")
+        if identifier is None:
+            identifier = store.save(evidence, batch_item=batch_item, failure="parse_failed")
         raise AcquisitionError(str(error), code="parse_failed", evidence_id=identifier) from error
-    identifier = store.save(evidence, (name, data) if catalog else None, batch_item=batch_item)
+    if identifier is None:
+        identifier = store.save(evidence, (name, data) if catalog else None, batch_item=batch_item)
+    elif catalog:
+        store.save_catalog(platform, name, identifier, data)
     return {"evidence_id": identifier, "data": data}
